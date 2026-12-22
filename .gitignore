@@ -1,0 +1,21 @@
+# Python and Jupyter
+.venv/
+venv/
+.env
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+*.log
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+
+# Full checkpoints are distributed separately.
+/models/distilbert/
+/models/bert/
+/models/roberta/
+/models/albert/
+/models/electra/
+/models/deberta/
+/models/deberta_reproduced/

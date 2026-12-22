@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IntelliIntent · Banking77</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5ed;color:#172e29;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:0 24px}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid #ced6cc}
+b{letter-spacing:-.7px;font-size:21px}
+b:before{content:"";display:inline-block;width:14px;height:19px;margin-right:10px;background:repeating-linear-gradient(90deg,#06715d 0 3px,transparent 3px 5px);transform:skew(-15deg)}
+a{color:inherit;text-underline-offset:4px}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.05em;line-height:1.1;margin:52px 0 12px}
+p{margin:0;color:#50655c}
+section{display:grid;grid-template-columns:1.35fr 1fr;margin:30px 0 18px;background:white;border-radius:20px;box-shadow:0 9px 35px #1235290a}
+article,aside{padding:clamp(20px,3vw,36px)}
+label,strong{font-size:14px;font-weight:650}
+select,button,textarea{font:inherit;color:inherit;background:white;border:1px solid #c3cec8;border-radius:9px;padding:9px 13px}
+select,button{cursor:pointer;font-size:14px}
+button:hover{background:#e5f5e6}
+textarea{display:block;resize:vertical;width:100%;font-size:19px;margin:8px 0;min-height:150px}
+textarea:focus,select:focus,button:focus-visible{outline:3px solid #40b78f}
+small,footer{color:#586960;font-size:13px}
+.line+label{display:block;margin-top:24px}
+.examples{display:flex;gap:7px;flex-wrap:wrap;margin-top:15px}
+aside{background:#103f36;color:white;border-radius:18px;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
+aside small{color:#c3e6db}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.14;letter-spacing:-.03em;overflow-wrap:anywhere;margin:14px 0}
+#status:before{content:"";display:inline-block;width:8px;height:8px;background:#bbef87;border-radius:50%;margin-right:9px}
+#track{height:9px;background:#396259;border-radius:8px;margin:12px 0;overflow:hidden}
+#bar{height:100%;width:0;background:#bbef87;transition:width .2s}
+output{font-size:26px;font-variant-numeric:tabular-nums;color:#bbef87}
+@media(max-width:700px){section{grid-template-columns:1fr}h1{margin-top:30px}footer{padding-bottom:22px}}
+</style>
+<main>
+<header><b>IntelliIntent</b><a href="/docs">API docs ↗</a></header>
+<h1>What does the customer need?</h1>
+<p>Type an English banking question to see its predicted intent as you write.</p>
+<section>
+<article>
+<div class="line"><label for="model">Classifier</label><select id="model" disabled><option>Connecting…</option></select></div>
+<label for="query">Customer message</label>
+<textarea id="query" maxlength="1000" placeholder="How can I activate my new card?" spellcheck="false"></textarea>
+<div class="line"><small>Try an example</small><small id="count">0 / 1000</small></div>
+<div class="examples">
+<button data-text="I lost my card on the train.">Lost card</button>
+<button data-text="How can I change my PIN?">Change PIN</button>
+<button data-text="Why was I charged twice for one purchase?">Double charge</button>
+</div>
+</article>
+<aside aria-live="polite">
+<small id="status">Connecting…</small>
+<div><small>Predicted intent</small><h2 id="label">Waiting for a message</h2></div>
+<div><div class="line"><strong>Confidence</strong><output id="score">—</output></div>
+<div id="track"><div id="bar"></div></div>
+<small id="note">77 possible banking intents</small></div>
+</aside>
+</section>
+<footer><span>Banking77 · Local inference</span><span>Use sample questions. Keep personal and card details private.</span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id), field=el('query'), chooser=el('model')
+const names={distilbert:'DistilBERT',int8:'DistilBERT · INT8',baseline:'TF-IDF + Logistic',baseline_int8:'TF-IDF · INT8',bert:'BERT',roberta:'RoBERTa',roberta_int8:'RoBERTa · INT8',albert:'ALBERT',deberta:'DeBERTa',electra:'ELECTRA'}
+let timer, controller, version=0
+function show(state,label,percent,note='77 possible banking intents'){
+  el('status').textContent=state
+  el('label').textContent=label
+  el('score').textContent=percent==null?'—':percent.toFixed(1)+'%'
+  el('bar').style.width=(percent||0)+'%'
+  el('note').textContent=note
+}
+function update(){
+  const id=++version, text=field.value.trim(), model=chooser.value
+  clearTimeout(timer)
+  controller?.abort()
+  el('count').textContent=field.value.length+' / 1000'
+  if(chooser.disabled)return
+  if(!text)return show('Ready','Waiting for a message')
+  show('Classifying…','Reading message…')
+  timer=setTimeout(async()=>{
+    controller=new AbortController()
+    const start=performance.now()
+    try{
+      const response=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,model}),signal:controller.signal})
+      const data=await response.json()
+      if(id!==version)return
+      if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Check your message')
+      const intent=data.label.replaceAll('_',' ')
+      show('Live prediction',intent[0].toUpperCase()+intent.slice(1),data.confidence*100,names[model]+' · '+Math.round(performance.now()-start)+' ms round trip')
+    }catch(error){if(id===version)show('Prediction failed',error.message,null,'Check the server and try again.')}
+  },250)
+}
+field.oninput=chooser.onchange=update
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{field.value=b.dataset.text;field.focus();update()})
+fetch('/health').then(r=>r.json()).then(data=>{
+  chooser.replaceChildren(...data.models.map(id=>new Option(names[id]||id,id)))
+  chooser.value=data.default
+  chooser.disabled=false
+  update()
+}).catch(()=>show('Offline','Cannot reach the API',null,'Start Uvicorn and refresh this page.'))
+</script>
+  
+</html>
